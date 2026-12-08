@@ -166,3 +166,9 @@ Small "?" buttons beside labels, cards and panels explain things in plain words.
 ## Deleting a school
 
 The owner deletes the school from **Settings → Delete this school** (also on Data protection), typing the school's name to confirm. Everything keeps working for 30 days and the owner can cancel. On the day, the daily job (`/api/cron/dispatch`) deletes the school and everything about it — students, parents, staff, results, fees, files, the school website, and sign-ins nobody else uses — then emails the owners and `SUPPORT_EMAIL`. Demo schools are never deleted. A super admin can still delete early from the back office once the date has passed.
+
+## Invites and signing in
+
+- When a school adds a parent or staff member it can give a phone number, an email or both, and chooses how to send the invite: **email**, **text message** or **email and text** (each one the person has). Texts use the school's SMS credit. The same choice is on "Invite all", each parent's row, "Resend invite" for staff, and the end of the Excel import.
+- Both the phone and the email are put on the person's sign-in (`ensureSignIns` in `src/lib/people.ts`), so a code to either reaches the same account. If the number or email already belonged to an empty account (someone tried signing in before the school added them), that account is reused or removed.
+- Someone who belongs to just one school goes straight to their home page after signing in, even on a new device (`/dashboard/enter`).

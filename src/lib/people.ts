@@ -16,7 +16,9 @@ export function normalizePhone(raw: string | null | undefined): string | null {
 }
 
 export function normalizeEmail(raw: string | null | undefined): string | null {
-  const e = String(raw ?? "").trim().toLowerCase();
+  const e = String(raw ?? "")
+    .trim()
+    .toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
 }
 
@@ -25,7 +27,11 @@ export function normalizeEmail(raw: string | null | undefined): string | null {
  * Nothing is emailed or texted here; they sign in later with a one-time code.
  * Only call this after checking the caller is allowed to add people to the school.
  */
-export async function findOrCreateUser(input: { email?: string | null; phone?: string | null; fullName?: string | null }): Promise<string | null> {
+export async function findOrCreateUser(input: {
+  email?: string | null;
+  phone?: string | null;
+  fullName?: string | null;
+}): Promise<string | null> {
   // The demo never creates real sign-ins (it's wiped every night and anyone can use it).
   if (await isDemoRequest()) return null;
   const email = normalizeEmail(input.email);
@@ -35,12 +41,22 @@ export async function findOrCreateUser(input: { email?: string | null; phone?: s
 
   const lookup = async () => {
     if (email) {
-      const { data } = await admin.from("profiles").select("id").ilike("email", email).limit(1).maybeSingle<{ id: string }>();
+      const { data } = await admin
+        .from("profiles")
+        .select("id")
+        .ilike("email", email)
+        .limit(1)
+        .maybeSingle<{ id: string }>();
       if (data) return data.id;
     }
     if (phone) {
       // Supabase stores phones without the "+".
-      const { data } = await admin.from("profiles").select("id").in("phone", [phone, phone.slice(1)]).limit(1).maybeSingle<{ id: string }>();
+      const { data } = await admin
+        .from("profiles")
+        .select("id")
+        .in("phone", [phone, phone.slice(1)])
+        .limit(1)
+        .maybeSingle<{ id: string }>();
       if (data) return data.id;
     }
     return null;
@@ -61,11 +77,87 @@ export async function findOrCreateUser(input: { email?: string | null; phone?: s
   if (!id) return null;
 
   // Fill in missing details without overwriting what the person set themselves.
-  const { data: prof } = await admin.from("profiles").select("full_name, email, phone").eq("id", id).maybeSingle<{ full_name: string | null; email: string | null; phone: string | null }>();
+  const { data: prof } = await admin
+    .from("profiles")
+    .select("full_name, email, phone")
+    .eq("id", id)
+    .maybeSingle<{
+      full_name: string | null;
+      email: string | null;
+      phone: string | null;
+    }>();
   const patch: Record<string, string> = {};
-  if (!prof?.full_name?.trim() && input.fullName?.trim()) patch.full_name = input.fullName.trim();
+  if (!prof?.full_name?.trim() && input.fullName?.trim())
+    patch.full_name = input.fullName.trim();
   if (!prof?.email && email) patch.email = email;
   if (!prof?.phone && phone) patch.phone = phone;
-  if (Object.keys(patch).length) await admin.from("profiles").update(patch).eq("id", id);
+  if (Object.keys(patch).length)
+    await admin.from("profiles").update(patch).eq("id", id);
+  await ensureSignIns(id, email, phone);
   return id;
+}
+
+/** True when an account isn't linked to any school: no role, no child, not a student. */
+async function isEmptyAccount(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+) {
+  const [{ count: m }, { count: g }, { count: s }] = await Promise.all([
+    admin
+      .from("memberships")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId),
+    admin
+      .from("guardians")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId),
+    admin
+      .from("students")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId),
+  ]);
+  return !m && !g && !s;
+}
+
+/**
+ * Makes sure someone can sign in with every contact the school gave for them: the phone number and the
+ * email are both put on their sign-in (not just their profile), so a code to either reaches the same
+ * account. If the number or email already belongs to an empty account (for example one made when they
+ * tried signing in with their phone before the school added it), that empty account is removed first.
+ * Never replaces a phone or email the person already signs in with.
+ */
+export async function ensureSignIns(
+  userId: string,
+  emailIn?: string | null,
+  phoneIn?: string | null,
+) {
+  const email = normalizeEmail(emailIn);
+  const phone = normalizePhone(phoneIn);
+  if (!email && !phone) return;
+  const admin = createAdminClient();
+  const { data } = await admin.auth.admin.getUserById(userId);
+  const u = data?.user;
+  if (!u) return;
+
+  const add = async (field: "email" | "phone", value: string) => {
+    const attrs =
+      field === "email"
+        ? { email: value, email_confirm: true }
+        : { phone: value, phone_confirm: true };
+    let { error } = await admin.auth.admin.updateUserById(userId, attrs);
+    if (!error) return true;
+    // Taken by another sign-in. Free it only if that account is empty.
+    const q = admin.from("profiles").select("id").neq("id", userId).limit(1);
+    const { data: other } = await (
+      field === "email"
+        ? q.ilike("email", value)
+        : q.in("phone", [value, value.slice(1)])
+    ).maybeSingle<{ id: string }>();
+    if (!other || !(await isEmptyAccount(admin, other.id))) return false;
+    await admin.auth.admin.deleteUser(other.id);
+    ({ error } = await admin.auth.admin.updateUserById(userId, attrs));
+    return !error;
+  };
+  if (email && !u.email) await add("email", email);
+  if (phone && !u.phone) await add("phone", phone);
 }

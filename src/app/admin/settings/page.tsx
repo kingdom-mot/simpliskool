@@ -3,6 +3,7 @@ import { PRICING_CHAT } from "@/lib/contact";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { initials } from "@/lib/theme";
 import { saveProfile } from "./actions";
+import { InviteVia } from "@/components/InviteVia";
 import {
   cancelDeletion,
   requestDeletion,
@@ -507,12 +508,11 @@ export default async function SettingsPage() {
               name="email"
               type="email"
               className="sk-input"
-              required
             />
           </div>
           <div>
             <label className="label" htmlFor="ia-phone">
-              Phone (optional)
+              Phone
             </label>
             <input id="ia-phone" name="phone" type="tel" className="sk-input" />
           </div>
@@ -535,6 +535,13 @@ export default async function SettingsPage() {
               <option value="principal">Principal / Head teacher</option>
               <option value="bursar">Bursar</option>
             </select>
+          </div>
+          <p className="text-[13px] text-[#4A5A70] sm:col-span-2 xl:col-span-4">
+            Give their phone number, email or both. They can sign in with
+            either.
+          </p>
+          <div className="sm:col-span-2 xl:col-span-4">
+            <InviteVia id="ia-via" />
           </div>
           <div className="sm:col-span-2 xl:col-span-4">
             <SubmitButton>Send invite</SubmitButton>

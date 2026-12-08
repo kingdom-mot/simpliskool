@@ -4,10 +4,23 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { isDemoRequest } from "@/lib/demo";
 import { requireSchool, type Role } from "@/lib/auth";
 import type { ActionState } from "@/components/forms";
 import { SETUP_ROLES } from "@/components/admin";
-import { normalizeEmail, normalizePhone } from "@/lib/people";
+import {
+  inviteBySms,
+  readVia,
+  smsProblem,
+  wantsEmail,
+  wantsSms,
+} from "@/lib/invites";
+import {
+  ensureSignIns,
+  findOrCreateUser,
+  normalizeEmail,
+  normalizePhone,
+} from "@/lib/people";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const STAFF_ROLES = ["admin", "principal", "bursar", "teacher"] as const;
@@ -23,7 +36,9 @@ function canGrant(by: Role, role: StaffRole) {
 async function origin() {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "simpliskool.com";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const proto =
+    h.get("x-forwarded-proto") ??
+    (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
 }
 
@@ -32,8 +47,18 @@ async function sendSignInLink(email: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return;
-  const client = createPlainClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${await origin()}/auth/callback` } }).catch(() => null);
+  const client = createPlainClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  await client.auth
+    .signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: `${await origin()}/auth/callback`,
+      },
+    })
+    .catch(() => null);
 }
 
 const inviteSchema = z.object({
@@ -43,100 +68,292 @@ const inviteSchema = z.object({
   role: z.enum(STAFF_ROLES),
 });
 
-export async function inviteStaff(_prev: ActionState, fd: FormData): Promise<ActionState> {
+const ROLE_WORD: Record<StaffRole, string> = {
+  admin: "an admin",
+  principal: "the principal",
+  bursar: "the bursar",
+  teacher: "a teacher",
+};
+
+export async function inviteStaff(
+  _prev: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
   const { supabase, school, membership } = await requireSchool(SETUP_ROLES);
-  const parsed = inviteSchema.safeParse(Object.fromEntries(fd));
+  if (await isDemoRequest())
+    return {
+      error:
+        "Adding people is switched off in the demo. In your own school they get an invite by email or text.",
+    };
+  const parsed = inviteSchema.safeParse({
+    name: fd.get("name") ?? "",
+    email: fd.get("email") ?? "",
+    phone: fd.get("phone") ?? "",
+    role: fd.get("role"),
+  });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const d = parsed.data;
-  if (!canGrant(membership.role, d.role)) return { error: "Only the owner or an admin can add admins and principals." };
-  const email = normalizeEmail(d.email);
-  if (!email) return { error: "Enter a valid email address. Staff sign in with a code sent to it." };
+  if (!canGrant(membership.role, d.role))
+    return {
+      error: "Only the owner or an admin can add admins and principals.",
+    };
+  const email = d.email ? normalizeEmail(d.email) : null;
   const phone = d.phone ? normalizePhone(d.phone) : null;
-  if (d.phone && !phone) return { error: "That phone number doesn't look right. Use 11 digits, like 08031234567." };
+  if (d.email && !email) return { error: "That email doesn't look right." };
+  if (d.phone && !phone)
+    return {
+      error:
+        "That phone number doesn't look right. Use 11 digits, like 08031234567.",
+    };
+  if (!email && !phone)
+    return {
+      error:
+        "Enter their phone number or email (or both), so they can sign in.",
+    };
+  const via = readVia(fd, email && phone ? "both" : email ? "email" : "sms");
+  if (via === "email" && !email)
+    return {
+      error:
+        "Add their email to send the invite by email, or choose text message.",
+    };
+  if (via === "sms" && !phone)
+    return {
+      error:
+        "Add their phone number to send the invite by text, or choose email.",
+    };
 
   const admin = createAdminClient();
-  const { data: existing } = await admin.from("profiles").select("id, full_name, phone").ilike("email", email).limit(1).maybeSingle<{ id: string; full_name: string | null; phone: string | null }>();
-  let userId = existing?.id ?? null;
-  let invited = false;
-
-  if (!userId) {
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
+  const lookup = async () => {
+    if (email) {
+      const { data } = await admin
+        .from("profiles")
+        .select("id")
+        .ilike("email", email)
+        .limit(1)
+        .maybeSingle<{ id: string }>();
+      if (data) return data.id;
+    }
+    if (phone) {
+      const { data } = await admin
+        .from("profiles")
+        .select("id")
+        .in("phone", [phone, phone.slice(1)])
+        .limit(1)
+        .maybeSingle<{ id: string }>();
+      if (data) return data.id;
+    }
+    return null;
+  };
+  let userId = await lookup();
+  let invitedByEmail = false;
+  if (!userId && email && wantsEmail(via)) {
+    // Supabase's own invite email, with a link straight in.
+    const { data } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name: d.name },
       redirectTo: `${await origin()}/auth/callback`,
     });
     userId = data?.user?.id ?? null;
-    invited = !!userId;
-    if (!userId && error) {
-      // Email sending can fail (for example before custom SMTP is set up). Create the account anyway;
-      // they can still sign in at /login with a code.
-      const { data: created } = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: d.name } });
-      userId = created?.user?.id ?? null;
-    }
+    invitedByEmail = !!userId;
   }
-  if (!userId) return { error: "We couldn't create an account for that email. Please check it and try again." };
+  // No email invite (or it couldn't send): create the account; they sign in with a code.
+  if (!userId)
+    userId = await findOrCreateUser({ email, phone, fullName: d.name });
+  if (!userId)
+    return {
+      error:
+        "We couldn't create an account with those details. Please check them and try again.",
+    };
 
+  const { data: prof } = await admin
+    .from("profiles")
+    .select("full_name, email, phone")
+    .eq("id", userId)
+    .maybeSingle<{
+      full_name: string | null;
+      email: string | null;
+      phone: string | null;
+    }>();
   const patch: Record<string, string> = {};
-  if (!existing?.full_name?.trim()) patch.full_name = d.name;
-  if (phone && !existing?.phone) patch.phone = phone;
-  if (Object.keys(patch).length) await admin.from("profiles").update(patch).eq("id", userId);
+  if (!prof?.full_name?.trim()) patch.full_name = d.name;
+  if (phone && !prof?.phone) patch.phone = phone;
+  if (email && !prof?.email) patch.email = email;
+  if (Object.keys(patch).length)
+    await admin.from("profiles").update(patch).eq("id", userId);
+  // Both the phone and the email lead to this same account.
+  await ensureSignIns(userId, email, phone);
 
-  const { error: mErr } = await supabase.from("memberships").insert({ school_id: school.id, user_id: userId, role: d.role });
+  const { error: mErr } = await supabase
+    .from("memberships")
+    .insert({ school_id: school.id, user_id: userId, role: d.role });
   if (mErr) {
-    if (mErr.code === "23505") return { error: `${d.name} is already a ${d.role} here.` };
+    if (mErr.code === "23505")
+      return { error: `${d.name} is already a ${d.role} here.` };
     return { error: "You don't have permission to add that role." };
   }
-  if (!invited) await sendSignInLink(email);
 
+  const sent: string[] = [];
+  const notes: string[] = [];
+  if (wantsEmail(via) && email) {
+    if (!invitedByEmail) await sendSignInLink(email);
+    sent.push("email");
+  }
+  if (wantsSms(via) && phone) {
+    const r = await inviteBySms(
+      school.id,
+      school.name,
+      phone,
+      `as ${ROLE_WORD[d.role]}`,
+    );
+    if (r === "sent") sent.push("text message");
+    else notes.push(`Text not sent: ${smsProblem(r)}`);
+  }
   revalidatePath("/admin/staff");
   revalidatePath("/admin");
-  return { ok: true, message: `${d.name} added as ${d.role}. We've emailed them a link to sign in.`, at: Date.now() };
+  const how = sent.length
+    ? ` We've sent them an invite by ${sent.join(" and ")}.`
+    : " They can sign in at simpliskool.com with their phone number or email.";
+  return {
+    ok: true,
+    message: `${d.name} added as ${d.role}.${how}${notes.length ? ` ${notes.join(" ")}` : ""}`,
+    at: Date.now(),
+  };
 }
 
-export async function changeRole(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, school, membership, user } = await requireSchool(SETUP_ROLES);
+export async function changeRole(
+  _prev: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const { supabase, school, membership, user } =
+    await requireSchool(SETUP_ROLES);
   const userId = String(fd.get("user_id"));
   const from = String(fd.get("from")) as StaffRole;
   const to = String(fd.get("role")) as StaffRole;
-  if (!z.string().uuid().safeParse(userId).success || !STAFF_ROLES.includes(to) || !STAFF_ROLES.includes(from)) return { error: oops };
+  if (
+    !z.string().uuid().safeParse(userId).success ||
+    !STAFF_ROLES.includes(to) ||
+    !STAFF_ROLES.includes(from)
+  )
+    return { error: oops };
   if (userId === user.id) return { error: "You can't change your own role." };
   if (from === to) return { ok: true, message: "No change.", at: Date.now() };
-  if (!canGrant(membership.role, to) || !canGrant(membership.role, from)) return { error: "Only the owner or an admin can change admins and principals." };
+  if (!canGrant(membership.role, to) || !canGrant(membership.role, from))
+    return {
+      error: "Only the owner or an admin can change admins and principals.",
+    };
 
-  const { error: addErr } = await supabase.from("memberships").insert({ school_id: school.id, user_id: userId, role: to });
+  const { error: addErr } = await supabase
+    .from("memberships")
+    .insert({ school_id: school.id, user_id: userId, role: to });
   if (addErr && addErr.code !== "23505") return { error: oops };
-  const { error: delErr } = await supabase.from("memberships").delete().eq("school_id", school.id).eq("user_id", userId).eq("role", from);
+  const { error: delErr } = await supabase
+    .from("memberships")
+    .delete()
+    .eq("school_id", school.id)
+    .eq("user_id", userId)
+    .eq("role", from);
   if (delErr) return { error: oops };
   revalidatePath("/admin/staff");
   return { ok: true, message: "Role changed.", at: Date.now() };
 }
 
-export async function removeStaff(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const { supabase, school, membership, user } = await requireSchool(SETUP_ROLES);
+export async function removeStaff(
+  _prev: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const { supabase, school, membership, user } =
+    await requireSchool(SETUP_ROLES);
   const userId = String(fd.get("user_id"));
   if (!z.string().uuid().safeParse(userId).success) return { error: oops };
   if (userId === user.id) return { error: "You can't remove yourself." };
-  const { data: roles } = await supabase.from("memberships").select("role").eq("school_id", school.id).eq("user_id", userId);
-  const staffRoles = (roles ?? []).map((r) => r.role as Role).filter((r) => r !== "parent" && r !== "student");
-  if (staffRoles.includes("owner")) return { error: "The school owner can't be removed." };
-  if (staffRoles.some((r) => !canGrant(membership.role, r as StaffRole))) return { error: "Only the owner or an admin can remove admins and principals." };
+  const { data: roles } = await supabase
+    .from("memberships")
+    .select("role")
+    .eq("school_id", school.id)
+    .eq("user_id", userId);
+  const staffRoles = (roles ?? [])
+    .map((r) => r.role as Role)
+    .filter((r) => r !== "parent" && r !== "student");
+  if (staffRoles.includes("owner"))
+    return { error: "The school owner can't be removed." };
+  if (staffRoles.some((r) => !canGrant(membership.role, r as StaffRole)))
+    return {
+      error: "Only the owner or an admin can remove admins and principals.",
+    };
 
-  const { error } = await supabase.from("memberships").delete().eq("school_id", school.id).eq("user_id", userId).in("role", STAFF_ROLES as unknown as string[]);
+  const { error } = await supabase
+    .from("memberships")
+    .delete()
+    .eq("school_id", school.id)
+    .eq("user_id", userId)
+    .in("role", STAFF_ROLES as unknown as string[]);
   if (error) return { error: oops };
   // They no longer teach or lead classes here.
-  await supabase.from("classes").update({ class_teacher_id: null }).eq("school_id", school.id).eq("class_teacher_id", userId);
-  await supabase.from("class_subjects").update({ teacher_id: null }).eq("school_id", school.id).eq("teacher_id", userId);
+  await supabase
+    .from("classes")
+    .update({ class_teacher_id: null })
+    .eq("school_id", school.id)
+    .eq("class_teacher_id", userId);
+  await supabase
+    .from("class_subjects")
+    .update({ teacher_id: null })
+    .eq("school_id", school.id)
+    .eq("teacher_id", userId);
   revalidatePath("/admin/staff");
   return { ok: true, message: "Removed from the school.", at: Date.now() };
 }
 
-export async function resendInvite(_prev: ActionState, fd: FormData): Promise<ActionState> {
+export async function resendInvite(
+  _prev: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
   const { supabase, school } = await requireSchool(SETUP_ROLES);
   const userId = String(fd.get("user_id"));
   if (!z.string().uuid().safeParse(userId).success) return { error: oops };
-  const { data: m } = await supabase.from("memberships").select("id").eq("school_id", school.id).eq("user_id", userId).limit(1);
-  if (!m?.length) return { error: oops };
-  const { data: p } = await supabase.from("profiles").select("email").eq("id", userId).maybeSingle<{ email: string | null }>();
-  if (!p?.email) return { error: "This person has no email address." };
-  await sendSignInLink(p.email);
-  return { ok: true, message: `Sign-in link sent to ${p.email}.`, at: Date.now() };
+  const { data: m } = await supabase
+    .from("memberships")
+    .select("role")
+    .eq("school_id", school.id)
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle<{ role: StaffRole }>();
+  if (!m) return { error: oops };
+  const { data: p } = await supabase
+    .from("profiles")
+    .select("email, phone")
+    .eq("id", userId)
+    .maybeSingle<{ email: string | null; phone: string | null }>();
+  const email = normalizeEmail(p?.email);
+  const phone = normalizePhone(p?.phone);
+  const via = readVia(fd);
+  const sent: string[] = [];
+  const notes: string[] = [];
+  if (wantsEmail(via) && email) {
+    await sendSignInLink(email);
+    sent.push(`email (${email})`);
+  }
+  if (wantsSms(via) && phone) {
+    const r = await inviteBySms(
+      school.id,
+      school.name,
+      phone,
+      `as ${ROLE_WORD[m.role] ?? "staff"}`,
+    );
+    if (r === "sent") sent.push("text message");
+    else notes.push(`Text not sent: ${smsProblem(r)}`);
+  }
+  if (!sent.length)
+    return {
+      error:
+        notes[0] ??
+        (via === "sms"
+          ? "This person has no phone number."
+          : via === "email"
+            ? "This person has no email address."
+            : "This person has no email or phone number."),
+    };
+  return {
+    ok: true,
+    message: `Invite sent by ${sent.join(" and ")}.${notes.length ? ` ${notes.join(" ")}` : ""}`,
+    at: Date.now(),
+  };
 }

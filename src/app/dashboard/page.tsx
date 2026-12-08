@@ -8,7 +8,7 @@ import { chooseGroup } from "@/app/group/actions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GROUP_ROLE_LABEL, type GroupRole } from "@/lib/group";
 
-export default async function DashboardPage() {
+export default async function DashboardPage(props: { searchParams: Promise<{ choose?: string }> }) {
   const { memberships, user, suspended, viewing } = await requireUser();
   if (viewing) redirect("/admin");
   // School groups this person looks after (proprietor, group finance, director of studies).
@@ -39,6 +39,8 @@ export default async function DashboardPage() {
   if (memberships.length === 1 && groups.length === 0 && !isTeam) {
     const only = memberships[0];
     if ((await cookies()).get(SCHOOL_COOKIE)?.value === only.school_id) redirect(homeForRole(only.role));
+    // New device: remember the school and go straight in (the cookie can only be set from a route).
+    if (!(await props.searchParams)?.choose) redirect("/dashboard/enter");
   }
 
   return (
