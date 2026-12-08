@@ -162,3 +162,7 @@ Small "?" buttons beside labels, cards and panels explain things in plain words.
 - The principal can mark absent, on leave or official duty, but can't clock anyone in or out, and can't mark someone absent or on leave once they've clocked in.
 - Only the school owner can set the school's location (stand at school and press "Use my current location"), allowed distance (30–1000 m, default 100), late time and closing time. The database refuses changes to these from anyone else.
 - In the demo school there are no real premises, so everyone counts as at school.
+
+## Deleting a school
+
+The owner deletes the school from **Settings → Delete this school** (also on Data protection), typing the school's name to confirm. Everything keeps working for 30 days and the owner can cancel. On the day, the daily job (`/api/cron/dispatch`) deletes the school and everything about it — students, parents, staff, results, fees, files, the school website, and sign-ins nobody else uses — then emails the owners and `SUPPORT_EMAIL`. Demo schools are never deleted. A super admin can still delete early from the back office once the date has passed.

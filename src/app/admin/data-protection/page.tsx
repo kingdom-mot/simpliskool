@@ -200,7 +200,7 @@ export default async function DataProtectionPage(props: { searchParams: Promise<
               <details>
                 <summary className="s-link cursor-pointer text-sm">Delete everything from Simpliskool</summary>
                 <ActionForm action={requestDeletion} className="mt-3 flex flex-col gap-3">
-                  <p className="text-sm text-[#263449]">Every record will be deleted 30 days from today and can&apos;t be brought back. Until then everything keeps working and you can cancel. Download your data first.</p>
+                  <p className="text-sm text-[#263449]">Every record will be deleted automatically 30 days from today and can&apos;t be brought back. Until then everything keeps working and you can cancel. Download your data first.</p>
                   <div>
                     <label className="label" htmlFor="del-reason">
                       Why are you leaving? (optional)
