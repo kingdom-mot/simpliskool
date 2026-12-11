@@ -156,6 +156,24 @@ const sections: LegalSection[] = [
     ),
   },
   {
+    id: "cookies",
+    title: "Cookies",
+    body: (
+      <>
+        <p>Simpliskool uses only the cookies it needs to work. We use no advertising, analytics or tracking cookies, so there is nothing to agree to and no cookie banner.</p>
+        <ul>
+          <li>Keeping you signed in, so you don&apos;t have to enter a code on every page.</li>
+          <li>Remembering which school you chose, if you belong to more than one.</li>
+          <li>Showing a one-time message after you save something, and remembering if you chose &ldquo;Not now&rdquo; on a survey (for 3 days).</li>
+          <li>For {COMPANY} staff only: remembering their two-step sign-in and when they are viewing a school.</li>
+        </ul>
+        <p>
+          On a phone, Simpliskool may also keep a copy of a few pages (such as a teacher&apos;s register) so they open without internet, and remember if you hid the &ldquo;Add to home screen&rdquo; message. This stays on your device. You can clear all of it in your browser settings, but you will then need to sign in again.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "breaches",
     title: "If something goes wrong",
     body: (
