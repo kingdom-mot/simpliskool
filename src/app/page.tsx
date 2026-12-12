@@ -3,10 +3,15 @@ import Link from "next/link";
 import { PortalTabs } from "./PortalTabs";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
+import { NdpcBadge } from "@/components/NdpcBadge";
+import { PromoVideo } from "@/components/PromoVideo";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
-import { ENQUIRIES_EMAIL, whatsapp } from "@/lib/contact";
+import { whatsapp } from "@/lib/contact";
 
-const DEMO = `mailto:${ENQUIRIES_EMAIL}?subject=Simpliskool%20demo%20request`;
+/** Rebuilt daily, so the NDPC badge disappears by itself if the registration isn't renewed. */
+export const revalidate = 86400;
+
+const DEMO = "/contact";
 const CHAT = whatsapp("Hello Simpliskool, I'd like to join the pilot.");
 
 const MODULES = [
@@ -353,14 +358,14 @@ export default function Home() {
                 Africa.
               </p>
               <div className="flex flex-wrap justify-center gap-3">
-                <a
+                <Link
                   href={DEMO}
                   className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-brand-teal-dark px-8 text-base font-bold text-white shadow-[0_14px_30px_-12px_rgba(11,125,110,0.8)] hover:bg-[#096A5D]"
                 >
-                  Book a free demo <Glyph d={ARROW} size={18} />
-                </a>
-                <Link
-                  href="/demo"
+                  Book a demo <Glyph d={ARROW} size={18} />
+                </Link>
+                <a
+                  href="#video"
                   className="inline-flex min-h-[56px] items-center gap-2.5 rounded-full border border-[#DCE5F0] bg-white px-7 text-base font-bold text-brand-navy shadow-sm hover:border-brand-navy"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-navy text-white">
@@ -374,8 +379,8 @@ export default function Home() {
                       <path d="M6 4l14 8-14 8z" />
                     </svg>
                   </span>
-                  Try the live demo
-                </Link>
+                  Watch the video
+                </a>
               </div>
               <ul className="mt-1 grid grid-cols-2 gap-x-6 gap-y-3 text-left sm:flex sm:flex-wrap sm:justify-center">
                 {HERO_POINTS.map((p) => (
@@ -392,7 +397,29 @@ export default function Home() {
                   </li>
                 ))}
               </ul>
+              <NdpcBadge />
             </div>
+          </div>
+        </section>
+
+        {/* Video */}
+        <section id="video" aria-labelledby="video-h" className="scroll-mt-20 bg-white pb-6 pt-16 md:pt-20">
+          <div className="mx-auto grid max-w-[1180px] items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14">
+            <div className="flex flex-col gap-4">
+              <p className="text-[14px] font-bold uppercase tracking-[0.1em] text-[#07665A]">See it in under a minute</p>
+              <h2 id="video-h" className="text-[32px] font-extrabold leading-[1.1] tracking-[-0.03em] md:text-[40px]">
+                What a day on Simpliskool looks like.
+              </h2>
+              <p className="text-[17px] leading-relaxed text-[#4A5A70]">
+                From the morning register to results day: how admins, teachers and parents each use one connected platform.
+              </p>
+              <div>
+                <Link href={DEMO} className="mt-2 inline-flex min-h-[50px] items-center gap-2 rounded-full bg-brand-navy px-6 text-[15px] font-bold text-white hover:bg-[#0A1F3E]">
+                  Book a demo <Glyph d={ARROW} size={16} />
+                </Link>
+              </div>
+            </div>
+            <PromoVideo src="/media/simpliskool-promo.mp4" poster="/media/simpliskool-promo-cover.jpg" title="Simpliskool in under a minute" seconds={52} />
           </div>
         </section>
 
@@ -467,12 +494,12 @@ export default function Home() {
                       ))}
                     </ul>
                     <Link
-                      href="/demo"
+                      href={DEMO}
                       className="mt-5 inline-flex min-h-[44px] items-center gap-1.5 self-start text-[15px] font-bold text-brand-teal-dark hover:gap-2.5"
                     >
-                      Try it in the demo{" "}
+                      Book a demo{" "}
                       <span className="sr-only">
-                        as {p.label.toLowerCase()}
+                        to see the view for {p.label.toLowerCase()}
                       </span>
                       <Glyph d={ARROW} size={16} />
                     </Link>
@@ -602,7 +629,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Live demo */}
+        {/* Book a demo */}
         <section
           id="demo"
           aria-labelledby="demo-h"
@@ -612,18 +639,18 @@ export default function Home() {
             <div className="grid overflow-hidden rounded-[32px] bg-[#FFD979] lg:grid-cols-2">
               <div className="p-8 md:p-12">
                 <p className="text-[14px] font-bold uppercase tracking-[0.1em] text-[#5C4300]">
-                  Live demo
+                  Book a demo
                 </p>
                 <h2
                   id="demo-h"
                   className="mt-3 text-[30px] font-extrabold leading-[1.12] tracking-[-0.02em] md:text-[40px]"
                 >
-                  Try it now. No sign-up.
+                  See it with your own school&apos;s setup.
                 </h2>
                 <p className="mt-4 text-lg leading-relaxed text-[#3A2A00]">
-                  Bright Future Academy is a made-up school in Lekki, Lagos.
-                  Pick a role and click around. Nothing is real and everything
-                  resets every night.
+                  A free 30-minute walkthrough, online or at your school. We
+                  show you each view your staff, parents and students will use,
+                  and answer your questions.
                 </p>
                 <ul className="mt-6 flex flex-wrap gap-2">
                   {["Admin & proprietor", "Teacher", "Parent", "Student"].map(
@@ -638,10 +665,10 @@ export default function Home() {
                   )}
                 </ul>
                 <Link
-                  href="/demo"
+                  href={DEMO}
                   className="mt-8 inline-flex min-h-[54px] items-center gap-2 rounded-full bg-brand-navy px-7 text-base font-bold text-white hover:bg-brand-navy-dark"
                 >
-                  Open the live demo <Glyph d={ARROW} size={18} />
+                  Book a demo <Glyph d={ARROW} size={18} />
                 </Link>
               </div>
               <div className="relative min-h-[300px]">
@@ -689,12 +716,12 @@ export default function Home() {
               ))}
             </ol>
             <div className="mt-10 flex justify-center">
-              <a
+              <Link
                 href={DEMO}
                 className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-brand-teal-dark px-7 text-base font-bold text-white hover:bg-[#096A5D]"
               >
                 Talk to our team <Glyph d={ARROW} size={18} />
-              </a>
+              </Link>
             </div>
           </div>
         </section>
@@ -723,12 +750,12 @@ export default function Home() {
                   you.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <a
+                  <Link
                     href={DEMO}
                     className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#FFD979] px-6 text-[15px] font-extrabold text-[#3A2A00] hover:bg-[#FFCE57]"
                   >
-                    Book a free demo
-                  </a>
+                    Book a demo
+                  </Link>
                   <a
                     href={CHAT}
                     target="_blank"
@@ -788,12 +815,12 @@ export default function Home() {
               />
               <p className="-mt-6 text-lg leading-relaxed text-[#4A5A70]">
                 Something else on your mind?{" "}
-                <a
-                  href={`mailto:${ENQUIRIES_EMAIL}`}
+                <Link
+                  href="/contact"
                   className="font-bold text-brand-teal-dark underline underline-offset-2"
                 >
-                  Email our team
-                </a>
+                  Contact our team
+                </Link>
                 .
               </p>
             </div>

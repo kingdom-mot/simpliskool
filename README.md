@@ -42,6 +42,7 @@ Next.js 14 (App Router, TypeScript, Tailwind) + Supabase (Postgres, row-level se
      - `0021_data_protection.sql` (Nigeria Data Protection Act: agreement and notice records, privacy requests, school deletion requests, the breach register, erasing a former student)
      - `0022_pilot_measures.sql` (pilot measures: in-app feedback, baseline and end surveys, student record completeness, support reply times and per-school usage for the back office)
      - `0023_staff_self_clock.sql` (staff clock themselves in and out from the school premises: school location, allowed distance and closing time; refused tries kept as flags; official duty requests)
+     - `0024_enquiries.sql` (messages from the website's Book a demo page; server-only, read in the back office under Enquiries and demos)
    - **Authentication → Sign In / Providers → Email**: keep Email enabled.
    - **Authentication → URL Configuration**: set the Site URL to `https://simpliskool.com` and add these Redirect URLs: `http://localhost:3000/auth/callback` and `https://simpliskool.com/auth/callback` (plus your Vercel preview URL + `/auth/callback`).
    - Sign-in works with Supabase's default email: users click the link in the email. Open it in the same browser you requested it from.
@@ -122,9 +123,17 @@ Add `ANTHROPIC_API_KEY` (from console.anthropic.com) in Vercel and redeploy. Tea
 
 Team members only see a school by "viewing" it: read only, time-limited, written to the audit log, and the owner is emailed. The database refuses any change made while viewing. Schools that already had online payments when 0018 ran stay approved; any new or changed payout account pauses online payment until someone approves it under New school checks.
 
-## Public demo (/demo)
+## Book a demo (/contact)
 
-`www.simpliskool.com/demo` lets anyone try Simpliskool as a school owner, proprietor (two branches), principal, bursar, teacher, parent or student, without signing up. The school's own website is at `demo.simpliskool.com`.
+Every "Book a demo" button on the marketing site goes to `/contact`: WhatsApp, call and email cards, plus a form. Form messages are saved in `enquiries` (needs `0024`), emailed to `SUPPORT_EMAIL` with the visitor as reply-to, and followed up in the back office under **Enquiries and demos** (support, business development and super admins). A hidden spam-trap field and a limit of five messages an hour per sender protect it.
+
+The NDPC registration badge (`src/components/NdpcBadge.tsx`) reads its number and end date from `NDPC_REGISTRATION` in `src/lib/legal.ts` and hides itself after the end date. Update both when the registration is renewed.
+
+The marketing video is `public/media/simpliskool-promo.mp4` with its cover `public/media/simpliskool-promo-cover.jpg`; it only downloads when someone presses play.
+
+## Internal demo (/demo)
+
+`/demo` is for our own sales walkthroughs. It isn't linked from the public site and asks search engines not to list it. It lets you show Simpliskool as a school owner, proprietor (two branches), principal, bursar, teacher, parent or student, without signing up. The school's own website is at `demo.simpliskool.com`.
 
 - Run `0019_demo.sql`. The first visit to /demo builds the demo (about 10 seconds); after that it is rebuilt every night at midnight Lagos time (Vercel Cron, `/api/cron/demo-reset`, needs `CRON_SECRET`), or from the back office: Platform settings → Reset the demo now.
 - Demo people sign in with addresses on `demo.simpliskool.com`. While they're in the demo, emails, texts, online payments, new sign-ins, payout accounts, help requests and refund requests are switched off, and the demo schools are left out of the back office's figures.

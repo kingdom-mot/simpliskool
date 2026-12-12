@@ -9,12 +9,12 @@ export type ActionState = { ok?: boolean; error?: string | null; message?: strin
 /** Set by ActionForm (which submits without React's automatic form reset). */
 const Pending = createContext<boolean | null>(null);
 
-export function SubmitButton({ children, pending, className = "s-btn" }: { children: React.ReactNode; pending?: string; className?: string }) {
+export function SubmitButton({ children, pending, className = "s-btn", name, value }: { children: React.ReactNode; pending?: string; className?: string; name?: string; value?: string }) {
   const fromForm = useContext(Pending);
   const { pending: status } = useFormStatus();
   const busy = fromForm ?? status;
   return (
-    <button className={className} disabled={busy} aria-disabled={busy}>
+    <button className={className} disabled={busy} aria-disabled={busy} name={name} value={value}>
       {busy ? (pending ?? "Saving…") : children}
     </button>
   );

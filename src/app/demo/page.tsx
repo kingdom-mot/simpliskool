@@ -7,6 +7,7 @@ import { enterDemo } from "./actions";
 export const metadata = {
   title: "Try the Simpliskool demo",
   description: "Explore Simpliskool as a school owner, proprietor, principal, bursar, teacher, parent or student, with a demo school full of made-up data.",
+  robots: { index: false, follow: false },
 };
 
 const ICON: Record<string, string> = {

@@ -46,6 +46,9 @@ const sections: LegalSection[] = [
           <li>
             <strong>Sign-in and security details:</strong> the email or phone number used to sign in, when someone signed in, and a log of sensitive actions (for example who changed a payout account).
           </li>
+          <li>
+            <strong>Demo requests and enquiries</strong> sent from our Book a demo page: your name, school, role, phone number or email, and your message. We use them only to reply to you and arrange a demo, and we delete them after 12 months if your school doesn&apos;t join.
+          </li>
         </ul>
         <p>
           Card details for online fee payments are entered on Paystack&apos;s pages. We never see or store card numbers. Student PINs are stored only in a scrambled form that cannot be read back.

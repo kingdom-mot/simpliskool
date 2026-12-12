@@ -3,8 +3,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteFooter } from "../SiteFooter";
 import { SiteHeader } from "../SiteHeader";
+import { NdpcBadge } from "@/components/NdpcBadge";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
-import { ENQUIRIES_EMAIL, whatsapp } from "@/lib/contact";
+import { whatsapp } from "@/lib/contact";
+
+/** Rebuilt daily, so the NDPC badge disappears by itself if the registration isn't renewed. */
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: "About us · Simpliskool",
@@ -177,6 +181,7 @@ export default function AboutPage() {
                 </li>
               ))}
             </ul>
+            <NdpcBadge variant="card" className="mx-auto mt-10 max-w-[760px]" />
           </div>
         </section>
 
@@ -191,20 +196,14 @@ export default function AboutPage() {
                 See Simpliskool in your school
               </h2>
               <p className="max-w-[520px] text-[16px] leading-relaxed text-[#E2F5F1]">
-                Book a free demo, or try the live demo now. No sign-up needed.
+                Book a free 30-minute demo, or chat with our team on WhatsApp.
               </p>
               <div className="flex flex-wrap justify-center gap-3">
-                <a
-                  href={`mailto:${ENQUIRIES_EMAIL}?subject=Simpliskool%20demo%20request`}
+                <Link
+                  href="/contact"
                   className="inline-flex min-h-[50px] items-center rounded-full bg-[#FFD979] px-6 text-[15px] font-extrabold text-[#3A2A00] hover:bg-[#FFCE57]"
                 >
-                  Book a free demo
-                </a>
-                <Link
-                  href="/demo"
-                  className="inline-flex min-h-[50px] items-center rounded-full border-[1.5px] border-white/70 px-6 text-[15px] font-bold text-white hover:bg-white/10"
-                >
-                  Try the live demo
+                  Book a demo
                 </Link>
                 <a
                   href={whatsapp(

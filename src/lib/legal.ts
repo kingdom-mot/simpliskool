@@ -30,3 +30,10 @@ export function legalUrl(path: string) {
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "simpliskool.com";
   return `${root.startsWith("localhost") ? "http" : "https"}://${root}${path}`;
 }
+
+/**
+ * Registration with the Nigeria Data Protection Commission (section 44 NDPA), shown on the public site.
+ * Update both values when it's renewed: the badge hides itself after `until`, so the site never claims a lapsed registration.
+ */
+export const NDPC_REGISTRATION = { id: "NDPC/DCP/17019", from: "2026-12-11", until: "2027-12-11" };
+export const ndpcRegistered = (today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date())) => today <= NDPC_REGISTRATION.until;

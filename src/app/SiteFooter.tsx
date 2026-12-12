@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { NdpcBadge } from "@/components/NdpcBadge";
 import {
   ENQUIRIES_EMAIL,
   PRICING_CHAT,
@@ -7,7 +8,7 @@ import {
   whatsapp,
 } from "@/lib/contact";
 
-const DEMO = `mailto:${ENQUIRIES_EMAIL}?subject=Simpliskool%20demo%20request`;
+const DEMO = "/contact";
 
 /** The marketing site footer: contact details and four link columns. */
 export function SiteFooter() {
@@ -59,7 +60,7 @@ export function SiteFooter() {
             links={[
               ["Features", "/#features"],
               ["Portals", "/#portals"],
-              ["Live demo", "/demo"],
+              ["Watch the video", "/#video"],
               ["Pricing", PRICING_CHAT],
             ]}
           />
@@ -78,6 +79,7 @@ export function SiteFooter() {
               ["How it works", "/#how"],
               ["FAQ", "/#faq"],
               ["Book a demo", DEMO],
+              ["Contact us", "/contact"],
             ]}
           />
           <FooterCol
@@ -95,6 +97,7 @@ export function SiteFooter() {
           © {new Date().getFullYear()} Dream Savvy Solutions. All rights
           reserved.
         </p>
+        <NdpcBadge variant="line" />
         <p>Built for schools across Africa.</p>
       </div>
     </footer>
